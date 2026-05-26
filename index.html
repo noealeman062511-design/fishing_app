@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Illinois Fishing Explorer 🎣</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{ margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: linear-gradient(to bottom, #c9f0ff 0%, #7dd8f5 30%, #3db8e8 60%, #1a7ec8 100%);
+  min-height: 100vh;
+  overflow-x: hidden;
+  color: white;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  position: relative;
+}
+
+/* ---- HEADER ---- */
+header {
+  padding: 1.5rem 1.5rem 4.5rem;
+  background: linear-gradient(180deg, #0a2240 0%, #0d3060 60%, #1050a0 100%);
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 999;
+  overflow: hidden;
+}
+
+header h1 { font-size: 2rem; color: #5ef0ff; text-shadow: 0 0 18px #00e5ff88; }
+header p  { margin-top: 0.5rem; color: #b0ddf5; }
+#status   { margin-top: 0.8rem; color: #7ef5ff; font-size: 0.95rem; }
+
+/* cartoony SVG wave at bottom of header */
+.header-wave {
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+/* ---- CARTOON FISH ---- */
+.fish {
+  position: fixed;
+  font-size: 2.8rem;
+  z-index: 0;
+  filter: drop-shadow(0 3px 6px rgba(0,0,0,0.3));
+}
+.fish1 { top: 22%; animation: swim-r 18s linear infinite, wiggle 0.6s ease-in-out infinite alternate; }
+.fish2 { top: 52%; animation: swim-l 24s linear infinite, wiggle 0.5s ease-in-out infinite alternate; transform: scaleX(-1); }
+.fish3 { top: 78%; animation: swim-r 14s linear infinite 4s, wiggle 0.7s ease-in-out infinite alternate; }
+
+@keyframes swim-r {
+  0%   { left: -12%; }
+  100% { left: 112%; }
+}
+@keyframes swim-l {
+  0%   { left: 112%; transform: scaleX(-1); }
+  100% { left: -12%; transform: scaleX(-1); }
+}
+@keyframes wiggle {
+  from { transform: rotate(-8deg); }
+  to   { transform: rotate(8deg); }
+}
+.fish2 { transform-origin: center; }
+
+/* ---- BUBBLES ---- */
+.bubble {
+  position: fixed;
+  bottom: -80px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.22);
+  border: 2px solid rgba(255,255,255,0.4);
+  animation: floatBubble linear infinite;
+  z-index: 0;
+}
+.bubble:nth-child(1){ left:8%;  width:36px; height:36px; animation-duration:11s; }
+.bubble:nth-child(2){ left:28%; width:18px; height:18px; animation-duration:8s; animation-delay:2s; }
+.bubble:nth-child(3){ left:52%; width:28px; height:28px; animation-duration:13s; animation-delay:1s; }
+.bubble:nth-child(4){ left:72%; width:44px; height:44px; animation-duration:10s; animation-delay:3s; }
+.bubble:nth-child(5){ left:88%; width:22px; height:22px; animation-duration:9s;  animation-delay:0.5s; }
+
+@keyframes floatBubble {
+  0%   { transform: translateY(0) translateX(0); opacity: 0; }
+  10%  { opacity: 0.9; }
+  50%  { transform: translateY(-50vh) translateX(15px); }
+  90%  { opacity: 0.6; }
+  100% { transform: translateY(-115vh) translateX(-10px); opacity: 0; }
+}
+
+/* ---- OCEAN FLOOR ---- */
+.ocean-floor {
+  position: fixed;
+  bottom: 0; left: 0;
+  width: 100%; height: 90px;
+  background: linear-gradient(to top, #5c3a20cc, transparent);
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ---- MAP ---- */
+#map {
+  width: 100%;
+  height: 400px;
+  border-bottom: 3px solid #0a2240;
+  position: relative;
+  z-index: 1;
+}
+
+/* cartoon wave below map */
+.map-wave-wrap {
+  margin-top: -2px;
+  overflow: hidden;
+  line-height: 0;
+}
+
+/* ---- SEARCH ---- */
+.search-container {
+  padding: 1rem;
+  background: rgba(5,20,50,0.88);
+  backdrop-filter: blur(8px);
+  position: sticky;
+  top: 0;
+  z-index: 998;
+}
+#searchInput {
+  width: 100%;
+  padding: 1rem;
+  border-radius: 1rem;
+  border: 2px solid #1e3a6e;
+  outline: none;
+  background: #0a1f40;
+  color: white;
+  font-size: 1rem;
+}
+#searchInput:focus { border-color: #22d3ee; }
+#suggestions {
+  margin-top: 0.5rem;
+  background: #0a1f40;
+  border-radius: 1rem;
+  overflow: hidden;
+  border: 1px solid #1e3a6e;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.suggestion-item {
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+  border-bottom: 1px solid #1e3a6e;
+  transition: 0.2s;
+}
+.suggestion-item:hover { background: #132036; }
+
+/* ---- GRID ---- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px,1fr));
+  gap: 1.5rem;
+  padding: 1.5rem;
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- CARDS ---- */
+.card {
+  background: rgba(10,26,64,0.82);
+  backdrop-filter: blur(14px);
+  border: 2px solid rgba(34,211,238,0.25);
+  border-radius: 1.7rem;
+  overflow: hidden;
+  transition: all 0.35s ease;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+  animation: fadeUp 0.5s ease forwards;
+}
+.card:hover {
+  transform: translateY(-8px) scale(1.02);
+  border-color: rgba(34,211,238,0.6);
+  box-shadow: 0 22px 45px rgba(34,211,238,0.18);
+}
+
+@keyframes fadeUp {
+  from { opacity:0; transform:translateY(28px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+.banner {
+  padding: 1.5rem;
+  text-align: center;
+  background: linear-gradient(135deg, #0e4f8a, #0a2d60);
+  border-bottom: 2px solid rgba(34,211,238,0.3);
+}
+.banner .icon { font-size: 2.8rem; animation: bob 2s ease-in-out infinite; }
+@keyframes bob {
+  0%,100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+.banner h2 { margin-top: 0.5rem; font-size: 1.4rem; color: #e0f8ff; }
+.banner p  { margin-top: 0.3rem; color: #9de8ff; }
+
+.card-body { padding: 1.25rem; }
+.distance  { color: #facc15; margin-bottom: 0.8rem; font-weight: 700; }
+
+button {
+  width: 100%;
+  margin-top: 1.2rem;
+  padding: 1rem;
+  border: none;
+  border-radius: 1rem;
+  background: linear-gradient(135deg, #06b6d4, #22d3ee);
+  color: #020617;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 0.95rem;
+  box-shadow: 0 8px 20px rgba(34,211,238,0.28);
+}
+button:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 28px rgba(34,211,238,0.42);
+}
+
+.loading { text-align: center; padding: 2rem; color: #94a3b8; }
+
+footer {
+  text-align: center;
+  padding: 2rem;
+  color: #4a7aa8;
+  position: relative;
+  z-index: 1;
+}
+</style>
+</head>
+<body>
+
+<!-- decorative fish -->
+<div class="fish fish1">🐟</div>
+<div class="fish fish2">🐠</div>
+<div class="fish fish3">🐡</div>
+
+<!-- bubbles -->
+<div class="bubble"></div>
+<div class="bubble"></div>
+<div class="bubble"></div>
+<div class="bubble"></div>
+<div class="bubble"></div>
+
+<div class="ocean-floor"></div>
+
+<header>
+  <h1>🎣 Illinois Fishing Explorer</h1>
+  <p>Find nearby fishing spots across Illinois.</p>
+  <div id="status">📍 Detecting your location...</div>
+
+  <!-- cartoony animated wave at bottom of header -->
+  <svg class="header-wave" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 80" preserveAspectRatio="none">
+    <defs>
+      <style>
+        .wv1 { animation: waveMove1 4s ease-in-out infinite; }
+        .wv2 { animation: waveMove2 5s ease-in-out infinite; }
+        @keyframes waveMove1 {
+          0%,100% { d: path("M0,40 C240,10 480,70 720,40 C960,10 1200,70 1440,40 L1440,80 L0,80 Z"); }
+          50%      { d: path("M0,55 C240,25 480,85 720,55 C960,25 1200,85 1440,55 L1440,80 L0,80 Z"); }
+        }
+        @keyframes waveMove2 {
+          0%,100% { d: path("M0,55 C200,30 440,80 720,55 C1000,30 1240,80 1440,55 L1440,80 L0,80 Z"); }
+          50%      { d: path("M0,40 C200,65 440,15 720,40 C1000,65 1240,15 1440,40 L1440,80 L0,80 Z"); }
+        }
+      </style>
+    </defs>
+    <path class="wv2" fill="#1a5faa" opacity="0.6"
+      d="M0,55 C200,30 440,80 720,55 C1000,30 1240,80 1440,55 L1440,80 L0,80 Z"/>
+    <path class="wv1" fill="#3db8e8"
+      d="M0,40 C240,10 480,70 720,40 C960,10 1200,70 1440,40 L1440,80 L0,80 Z"/>
+  </svg>
+</header>
+
+<div id="map"></div>
+
+<!-- cartoony wave below map -->
+<div class="map-wave-wrap">
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 50" preserveAspectRatio="none" style="display:block;width:100%;height:50px;">
+    <path fill="rgba(5,20,50,0.88)"
+      d="M0,20 C180,0 360,40 540,20 C720,0 900,40 1080,20 C1260,0 1380,35 1440,20 L1440,50 L0,50 Z"/>
+  </svg>
+</div>
+
+<div class="search-container">
+  <input type="text" id="searchInput" placeholder="🔍 Search lakes near you..." autocomplete="off"/>
+  <div id="suggestions"></div>
+</div>
+
+<div class="grid" id="grid">
+  <div class="loading">Loading fishing spots...</div>
+</div>
+
+<footer>Illinois Fishing Explorer 🎣</footer>
+
+<script>
+const spots = [
+  {name:"Busse Woods",city:"Elk Grove Village",lat:42.035522,lng:-88.009071},
+  {name:"Lake Arlington",city:"Arlington Heights",lat:42.11472,lng:-87.95917},
+  {name:"Skokie Lagoons",city:"Northfield",lat:42.1319,lng:-87.7695},
+  {name:"Wolf Lake",city:"Chicago",lat:41.6736,lng:-87.5156},
+  {name:"Tampier Lake",city:"Orland Park",lat:41.6907,lng:-87.8396},
+  {name:"Maple Lake",city:"Hoffman Estates",lat:42.0799,lng:-88.1657},
+  {name:"Potawatomi Lake",city:"Wheeling",lat:42.1283,lng:-88.0427},
+  {name:"Beck Lake",city:"Des Plaines",lat:42.0406,lng:-87.9037},
+  {name:"Deep Quarry Lake",city:"Aurora",lat:41.7607,lng:-88.3151},
+  {name:"Saganashkee Slough",city:"Palos Hills",lat:41.6897,lng:-87.8572},
+  {name:"McCollum Lake",city:"McHenry",lat:42.3688,lng:-88.2688},
+  {name:"Bangs Lake",city:"Wauconda",lat:42.2580,lng:-88.1404},
+  {name:"Crystal Lake",city:"Crystal Lake",lat:42.2411,lng:-88.3162},
+  {name:"Lake Katherine",city:"Palos Heights",lat:41.6647,lng:-87.8306},
+  {name:"Moraine Hills Lake",city:"McHenry",lat:42.3337,lng:-88.2700},
+  {name:"Silver Lake",city:"Wilmot",lat:42.5015,lng:-88.1803},
+  {name:"Fox River",city:"Elgin",lat:42.0372,lng:-88.2812},
+  {name:"Fox Chain O'Lakes",city:"Antioch",lat:42.4622,lng:-88.1231},
+  {name:"Lake Marie",city:"Antioch",lat:42.4771,lng:-88.1227},
+  {name:"Pistakee Lake",city:"McHenry",lat:42.3771,lng:-88.2416},
+  {name:"Nippersink Lake",city:"Fox Lake",lat:42.3942,lng:-88.1738},
+  {name:"Lake Catherine",city:"Antioch",lat:42.4660,lng:-88.0929},
+  {name:"Clinton Lake",city:"Clinton",lat:40.1531,lng:-88.9645},
+  {name:"Lake Shelbyville",city:"Shelbyville",lat:39.5278,lng:-88.6719},
+  {name:"Evergreen Lake",city:"Bloomington",lat:40.6539,lng:-89.0462},
+  {name:"Lake Bloomington",city:"Bloomington",lat:40.6560,lng:-88.9799},
+  {name:"Lake Decatur",city:"Decatur",lat:39.8405,lng:-88.9484},
+  {name:"Sangchris Lake",city:"Springfield",lat:39.6548,lng:-89.5051},
+  {name:"Lake Springfield",city:"Springfield",lat:39.7497,lng:-89.6989},
+  {name:"Rend Lake",city:"Benton",lat:38.0398,lng:-88.9224},
+  {name:"Crab Orchard Lake",city:"Carbondale",lat:37.7272,lng:-89.0337},
+  {name:"Lake of Egypt",city:"Marion",lat:37.6142,lng:-88.9668},
+  {name:"Little Grassy Lake",city:"Carbondale",lat:37.5824,lng:-89.1688},
+  {name:"Devils Kitchen Lake",city:"Marion",lat:37.5806,lng:-89.0264},
+  {name:"Cedar Lake",city:"Makanda",lat:37.6161,lng:-89.2146},
+  {name:"Pyramid State Park",city:"Pinckneyville",lat:38.0838,lng:-89.3779},
+  {name:"Lake Michigan",city:"Chicago",lat:41.9291,lng:-87.6061},
+  {name:"Heidecke Lake",city:"Morris",lat:41.3690,lng:-88.4280},
+  {name:"Shabbona Lake",city:"Shabbona",lat:41.7619,lng:-88.8708},
+  {name:"Kankakee River",city:"Kankakee",lat:41.1183,lng:-87.8612},
+  {name:"Illinois River",city:"Peoria",lat:40.6932,lng:-89.5891},
+  {name:"Mississippi River Pool 13",city:"Savanna",lat:42.0935,lng:-90.1532},
+  {name:"Rock River",city:"Rockford",lat:42.2703,lng:-89.0864},
+  {name:"Pierce Lake",city:"Rockford",lat:42.3039,lng:-89.0718},
+  {name:"Lake Vermilion",city:"Danville",lat:40.1456,lng:-87.6499},
+  {name:"Newton Lake",city:"Newton",lat:38.9739,lng:-88.1698}
+];
+
+let userLat = null, userLng = null;
+
+const map = L.map('map').setView([40.0, -89.0], 6);
+let markers = [];
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  attribution:'© OpenStreetMap contributors'
+}).addTo(map);
+
+function calcDist(lat1,lon1,lat2,lon2){
+  const R=6371, dLat=(lat2-lat1)*Math.PI/180, dLon=(lon2-lon1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function renderSpots(list=spots){
+  const grid=document.getElementById("grid");
+  grid.innerHTML="";
+  markers.forEach(m=>map.removeLayer(m));
+  markers=[];
+
+  list.forEach(s=>{s.distance=calcDist(userLat,userLng,s.lat,s.lng);});
+  list.sort((a,b)=>a.distance-b.distance);
+
+  if(list.length>0) map.fitBounds(L.latLngBounds(list.map(s=>[s.lat,s.lng])),{padding:[40,40]});
+
+  list.forEach(spot=>{
+    const m=L.marker([spot.lat,spot.lng]).addTo(map);
+    markers.push(m);
+    m.bindPopup(`<b>${spot.name}</b><br>${spot.city}, Illinois`);
+
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`
+      <div class="banner">
+        <div class="icon">🎣</div>
+        <h2>${spot.name}</h2>
+        <p>📍 ${spot.city}, Illinois</p>
+      </div>
+      <div class="card-body">
+        <div class="distance">📏 ${(spot.distance*0.621371).toFixed(1)} miles away</div>
+        <button onclick="openDir('${spot.lat}','${spot.lng}')">📍 Open Directions</button>
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+function openDir(lat,lng){
+  window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`,"_blank");
+}
+
+function initLocation(){
+  if(!navigator.geolocation){
+    document.getElementById("status").innerHTML="❌ Geolocation not supported.";
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos=>{
+      userLat=pos.coords.latitude; userLng=pos.coords.longitude;
+      document.getElementById("status").innerHTML="✅ Location found. Showing nearby fishing spots.";
+      map.setView([userLat,userLng],11);
+      L.marker([userLat,userLng]).addTo(map).bindPopup("📍 You are here").openPopup();
+      renderSpots();
+    },
+    ()=>{
+      document.getElementById("status").innerHTML="⚠️ Location denied. Showing all Illinois spots.";
+      userLat=41.8781; userLng=-87.6298;
+      renderSpots();
+    }
+  );
+}
+initLocation();
+
+const searchInput=document.getElementById("searchInput");
+const suggestions=document.getElementById("suggestions");
+
+function showSuggestions(term=""){
+  suggestions.innerHTML="";
+  let filtered=[...spots];
+  filtered.forEach(s=>{s.distance=calcDist(userLat,userLng,s.lat,s.lng);});
+  filtered.sort((a,b)=>a.distance-b.distance);
+  if(term.trim()!==""){
+    filtered=filtered.filter(s=>s.name.toLowerCase().includes(term.toLowerCase())||s.city.toLowerCase().includes(term.toLowerCase()));
+  } else {
+    filtered=filtered.slice(0,10);
+  }
+  filtered.forEach(spot=>{
+    const div=document.createElement("div");
+    div.className="suggestion-item";
+    div.innerHTML=`🎣 ${spot.name}<br><small>${spot.city} • ${(spot.distance*0.621371).toFixed(1)} mi away</small>`;
+    div.onclick=()=>{
+      searchInput.value=spot.name;
+      suggestions.innerHTML="";
+      renderSpots([spot]);
+      map.setView([spot.lat,spot.lng],13);
+    };
+    suggestions.appendChild(div);
+  });
+}
+
+searchInput.addEventListener("focus",()=>showSuggestions());
+searchInput.addEventListener("input",e=>{
+  const v=e.target.value;
+  showSuggestions(v);
+  if(v.trim()===""){renderSpots(spots);return;}
+  renderSpots(spots.filter(s=>s.name.toLowerCase().includes(v.toLowerCase())||s.city.toLowerCase().includes(v.toLowerCase())));
+});
+document.addEventListener("click",e=>{
+  if(!e.target.closest(".search-container")) suggestions.innerHTML="";
+});
+</script>
+</body>
+</html>
